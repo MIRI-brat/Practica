@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>СЭД ДокПоток — Входящие и согласование</title>
+  <meta name="description" content="Система электронного документооборота: входящие, исходящие, согласование и статусы.">
+
+  <script>
+    // подгружаем тему сразу, чтобы не моргал белый фон
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (sysDark ? 'dark' : 'light'));
+
+        var hex = localStorage.getItem('accent_hex');
+        var rgb = localStorage.getItem('accent_rgb');
+        if (hex && rgb) {
+          document.documentElement.style.setProperty('--accent', hex);
+          document.documentElement.style.setProperty('--accent-rgb', rgb);
+        }
+      } catch (err) {}
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Перейти к основному контенту</a>
+
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" id="menu-btn" class="burger-btn" aria-label="Меню навигации" aria-expanded="false" aria-controls="sidebar">
+        <span class="burger-bar"></span>
+        <span class="burger-bar"></span>
+        <span class="burger-bar"></span>
+      </button>
+
+      <figure class="logo-wrap">
+        <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <rect width="32" height="32" rx="7" fill="var(--accent)" />
+          <path d="M9 10h14v2H9zm0 5h14v2H9zm0 5h9v2H9z" fill="#fff" />
+        </svg>
+        <figcaption class="logo-text">ДокПоток</figcaption>
+      </figure>
+    </div>
+
+    <div class="header-right">
+      <div class="header-ctrl">
+        <label for="theme-select" class="ctrl-label">Тема:</label>
+        <select id="theme-select" class="select-box" aria-label="Выбор темы">
+          <option value="light">Светлая</option>
+          <option value="dark">Тёмная</option>
+          <option value="corporate">Синяя</option>
+        </select>
+      </div>
+
+      <div class="header-ctrl">
+        <label for="accent-input" class="ctrl-label">Цвет:</label>
+        <input type="color" id="accent-input" class="color-input" value="#2563eb" aria-label="Акцентный цвет">
+      </div>
+
+      <button type="button" id="new-doc-btn" class="btn btn-primary">
+        <span aria-hidden="true">+</span> Создать документ
+      </button>
+    </div>
+  </header>
+
+  <div id="menu-overlay" class="overlay" hidden></div>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar" aria-label="Навигация и справка">
+      <nav aria-label="Потоки документов">
+        <div role="tablist" aria-orientation="vertical" class="tabs-nav" id="doc-tabs">
+          <button type="button" role="tab" id="tab-all" aria-selected="true" aria-controls="docs-panel" data-dir="all" class="tab-btn">
+            <span>Все документы</span>
+            <span class="count-pill" id="cnt-all">0</span>
+          </button>
+          <button type="button" role="tab" id="tab-in" aria-selected="false" aria-controls="docs-panel" data-dir="incoming" tabindex="-1" class="tab-btn">
+            <span>Входящие</span>
+            <span class="count-pill" id="cnt-in">0</span>
+          </button>
+          <button type="button" role="tab" id="tab-out" aria-selected="false" aria-controls="docs-panel" data-dir="outgoing" tabindex="-1" class="tab-btn">
+            <span>Исходящие</span>
+            <span class="count-pill" id="cnt-out">0</span>
+          </button>
+          <button type="button" role="tab" id="tab-int" aria-selected="false" aria-controls="docs-panel" data-dir="internal" tabindex="-1" class="tab-btn">
+            <span>Внутренние</span>
+            <span class="count-pill" id="cnt-int">0</span>
+          </button>
+        </div>
+      </nav>
+
+      <section class="help-block" aria-labelledby="help-title">
+        <h2 id="help-title" class="side-heading">Справка по СЭД</h2>
+        <div class="acc-item">
+          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-1" id="acc-head-1">
+            <span>Регламент сроков</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div id="acc-1" role="region" aria-labelledby="acc-head-1" class="acc-body" hidden>
+            <p>Срочные документы рассматриваются за 4 часа, обычные договоры — до 3 рабочих дней.</p>
+          </div>
+        </div>
+        <div class="acc-item">
+          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-2" id="acc-head-2">
+            <span>Подписание ЭЦП</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div id="acc-2" role="region" aria-labelledby="acc-head-2" class="acc-body" hidden>
+            <p>После одобрения всеми отделами документ уходит контрагенту через оператора ЭДО.</p>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <main id="main-content" class="main-content" tabindex="-1">
+      <section class="stats-row" aria-label="Статистика по документам">
+        <article class="stat-box">
+          <h2 class="stat-title">Всего в базе</h2>
+          <p class="stat-num" id="st-total">0</p>
+        </article>
+        <article class="stat-box">
+          <h2 class="stat-title">На согласовании</h2>
+          <p class="stat-num text-warn" id="st-wait">0</p>
+        </article>
+        <article class="stat-box">
+          <h2 class="stat-title">Согласовано</h2>
+          <p class="stat-num text-ok" id="st-ok">0</p>
+        </article>
+        <article class="stat-box">
+          <h2 class="stat-title">Отклонено</h2>
+          <p class="stat-num text-err" id="st-err">0</p>
+        </article>
+      </section>
+
+      <section class="filter-box" aria-labelledby="filter-heading">
+        <h2 id="filter-heading" class="sr-only">Фильтры списка</h2>
+        <form id="filter-form" class="filter-grid" novalidate>
+          <div class="field-wrap">
+            <label for="q-input" class="field-lbl">Поиск документа</label>
+            <input type="search" id="q-input" class="input-box" placeholder="Номер, название или автор...">
+          </div>
+
+          <div class="field-wrap">
+            <label for="st-select" class="field-lbl">Статус</label>
+            <select id="st-select" class="select-box">
+              <option value="all">Все статусы</option>
+              <option value="on_approval">На согласовании</option>
+              <option value="approved">Согласован</option>
+              <option value="registered">Зарегистрирован</option>
+              <option value="draft">Черновик</option>
+              <option value="rejected">Отклонен</option>
+              <option value="archived">Архив</option>
+            </select>
+          </div>
+
+          <fieldset class="field-set">
+            <legend class="field-lbl">Приоритет</legend>
+            <div class="check-row">
+              <input type="checkbox" id="pr-urgent" name="prio" value="urgent" class="hidden-check">
+              <label for="pr-urgent" class="check-lbl">Срочный</label>
+
+              <input type="checkbox" id="pr-high" name="prio" value="high" class="hidden-check">
+              <label for="pr-high" class="check-lbl">Высокий</label>
+
+              <input type="checkbox" id="pr-med" name="prio" value="medium" class="hidden-check">
+              <label for="pr-med" class="check-lbl">Обычный</label>
+
+              <input type="checkbox" id="pr-low" name="prio" value="low" class="hidden-check">
+              <label for="pr-low" class="check-lbl">Низкий</label>
+            </div>
+          </fieldset>
+
+          <fieldset class="field-set">
+            <legend class="field-lbl">Вид списка</legend>
+            <div class="check-row">
+              <input type="radio" id="vw-table" name="view" value="table" class="hidden-check" checked>
+              <label for="vw-table" class="radio-lbl">Таблица</label>
+
+              <input type="radio" id="vw-cards" name="view" value="cards" class="hidden-check">
+              <label for="vw-cards" class="radio-lbl">Карточки</label>
+            </div>
+          </fieldset>
+
+          <div class="filter-btns">
+            <button type="reset" class="btn btn-sec">Сбросить</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="loader-box" class="skeleton-wrap" aria-label="Загрузка данных" hidden>
+        <div class="skel-item"></div>
+        <div class="skel-item"></div>
+        <div class="skel-item"></div>
+        <div class="skel-item"></div>
+      </section>
+
+      <section id="docs-panel" role="tabpanel" aria-labelledby="tab-all" class="docs-section">
+        <div id="table-wrap" class="table-wrap">
+          <table class="docs-table">
+            <caption>Журнал регистрации и согласования документов</caption>
+            <thead>
+              <tr>
+                <th scope="col">
+                  <button type="button" class="sort-btn" data-col="regNumber" aria-label="Сортировать по номеру">
+                    <span>Рег. №</span>
+                    <span class="sort-arr" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col">
+                  <button type="button" class="sort-btn" data-col="title" aria-label="Сортировать по названию">
+                    <span>Документ</span>
+                    <span class="sort-arr" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col">Статус</th>
+                <th scope="col">
+                  <button type="button" class="sort-btn" data-col="priority" aria-label="Сортировать по приоритету">
+                    <span>Приоритет</span>
+                    <span class="sort-arr" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col">Ответственный</th>
+                <th scope="col">
+                  <button type="button" class="sort-btn" data-col="deadline" aria-label="Сортировать по сроку">
+                    <span>Срок</span>
+                    <span class="sort-arr" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col">Детали</th>
+              </tr>
+            </thead>
+            <tbody id="docs-tbody"></tbody>
+          </table>
+        </div>
+
+        <div id="cards-wrap" class="cards-grid" hidden></div>
+
+        <div id="empty-box" class="empty-box" hidden>
+          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+          </svg>
+          <h3>Ничего не нашлось</h3>
+          <p>Попробуйте поменять фильтр или очистить строку поиска.</p>
+        </div>
+      </section>
+
+      <section class="partners-section" aria-labelledby="partners-title">
+        <h2 id="partners-title" class="sec-title">Контрагенты в ЭДО</h2>
+        <div id="partners-grid" class="cards-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <p>© <time datetime="2026">2026</time> СЭД «ДокПоток» — учебный проект.</p>
+    <address>
+      Техподдержка: <a href="mailto:help@docpotok.ru">help@docpotok.ru</a>
+    </address>
+  </footer>
+
+  <!-- Модалка просмотра документа -->
+  <div id="info-modal-bg" class="modal-bg" hidden>
+    <article id="info-modal" class="modal-box" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
+      <header class="modal-head">
+        <h2 id="info-modal-title" class="modal-h">Карточка документа</h2>
+        <button type="button" id="close-info-btn" class="close-btn" aria-label="Закрыть окно">✕</button>
+      </header>
+      <div id="info-modal-content" class="modal-content"></div>
+      <footer class="modal-foot">
+        <button type="button" id="btn-approve" class="btn btn-ok">Согласовать</button>
+        <button type="button" id="btn-reject" class="btn btn-err">Отклонить</button>
+        <button type="button" id="btn-info-cancel" class="btn btn-sec">Закрыть</button>
+      </footer>
+    </article>
+  </div>
+
+  <!-- Модалка добавления документа -->
+  <div id="add-modal-bg" class="modal-bg" hidden>
+    <article id="add-modal" class="modal-box" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
+      <header class="modal-head">
+        <h2 id="add-modal-title" class="modal-h">Новый документ</h2>
+        <button type="button" id="close-add-btn" class="close-btn" aria-label="Закрыть окно">✕</button>
+      </header>
+      <form id="add-form" class="modal-content form-col" novalidate>
+        <div class="field-wrap">
+          <label for="f-title" class="field-lbl">Название документа *</label>
+          <input type="text" id="f-title" name="title" class="input-box" required minlength="8" maxlength="120" aria-describedby="err-title" placeholder="Договор поставки №...">
+          <span id="err-title" class="err-msg" role="alert"></span>
+        </div>
+
+        <div class="row-2col">
+          <div class="field-wrap">
+            <label for="f-dir" class="field-lbl">Поток *</label>
+            <select id="f-dir" name="direction" class="select-box" required>
+              <option value="incoming">Входящий</option>
+              <option value="outgoing">Исходящий</option>
+              <option value="internal">Внутренний</option>
+            </select>
+          </div>
+
+          <div class="field-wrap">
+            <label for="f-prio" class="field-lbl">Приоритет *</label>
+            <select id="f-prio" name="priority" class="select-box" required>
+              <option value="medium">Обычный</option>
+              <option value="high">Высокий</option>
+              <option value="urgent">Срочный</option>
+              <option value="low">Низкий</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row-2col">
+          <div class="field-wrap">
+            <label for="f-author" class="field-lbl">Ответственный (ФИО) *</label>
+            <input type="text" id="f-author" name="authorName" class="input-box" required minlength="4" aria-describedby="err-author" placeholder="Петров П.П.">
+            <span id="err-author" class="err-msg" role="alert"></span>
+          </div>
+
+          <div class="field-wrap">
+            <label for="f-email" class="field-lbl">Рабочий Email *</label>
+            <input type="email" id="f-email" name="authorEmail" class="input-box" required aria-describedby="err-email" placeholder="petrov@company.ru">
+            <span id="err-email" class="err-msg" role="alert"></span>
+          </div>
+        </div>
+
+        <div class="field-wrap">
+          <label for="f-date" class="field-lbl">Срок согласования *</label>
+          <input type="date" id="f-date" name="deadline" class="input-box" required aria-describedby="err-date">
+          <span id="err-date" class="err-msg" role="alert"></span>
+        </div>
+
+        <div class="field-wrap">
+          <label for="f-desc" class="field-lbl">Краткое описание (минимум 15 символов) *</label>
+          <textarea id="f-desc" name="description" rows="3" class="input-box" required minlength="15" maxlength="300" aria-describedby="err-desc" placeholder="О чем документ и что нужно проверить..."></textarea>
+          <span id="err-desc" class="err-msg" role="alert"></span>
+        </div>
+
+        <footer class="modal-foot">
+          <button type="submit" class="btn btn-primary">Сохранить</button>
+          <button type="button" id="btn-add-cancel" class="btn btn-sec">Отмена</button>
+        </footer>
+      </form>
+    </article>
+  </div>
+
+  <div id="toasts" class="toasts-wrap" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
